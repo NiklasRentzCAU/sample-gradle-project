@@ -1,0 +1,79 @@
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    compileClasspath
+}
+
+dependencies {
+    compileClasspath 'org.eclipse.jgit:org.eclipse.jgit:4.9.2.201712150930-r'
+    compileClasspath 'commons-codec:commons-codec:1.7'
+}
+
+group "de.cau.cs.kieler.spviz"
+version "0.1.0"
+
+task dependencyReportFile(type: DependencyReportTask) {
+    outputFile = file('dependencies.txt')
+    Set configs = [project.configurations.compileClasspath]
+    setConfigurations(configs)
+}
+
+// Adapted from idea from cSn in https://stackoverflow.com/questions/36536561/is-there-a-way-to-list-all-gradle-dependencies-programmatically 
+	task printSolvedDepsTreeInJson {
+		doLast {
+			def jsonOutput = "{\"groupId\": \"${project.group}\",\n"
+			jsonOutput += "\"artifactId\": \"${project.name}\",\n"
+			jsonOutput += "\"version\": \"${project.version}\",\n"
+			jsonOutput += "\"configurations\": ["
+			configurations.each { configuration ->
+				if (!configuration.canBeResolved) {
+					return
+				}
+				try {
+					def configJson = "\n{"
+          configJson += "\"configuration\":\"${configuration.name}\",\n"
+          configJson += "\"dependencies\":["
+          configuration.resolvedConfiguration.firstLevelModuleDependencies.each { dep ->
+            def addToJson
+            addToJson = { resolvedDep ->
+              configJson += "\n{"
+              configJson += "\"groupId\":\"${resolvedDep.module.id.group}\",\n"
+              configJson += "\"artifactId\":\"${resolvedDep.module.id.name}\",\n"
+              configJson += "\"version\":\"${resolvedDep.module.id.version}\",\n"
+              configJson += "\"dependencies\":["
+
+              if (resolvedDep.children.size() != 0) {
+                resolvedDep.children.each { childResolvedDep ->
+                  if (resolvedDep in childResolvedDep.getParents()) {
+                    addToJson(childResolvedDep)
+                  }
+                }
+                if (configJson[-1] == ',') {
+                  configJson = configJson[0..-2]
+                }
+              }
+              configJson += "]},"
+            }
+                        
+            addToJson(dep)
+          }
+          if (configJson[-1] == ',') {
+            configJson = configJson[0..-2]
+          }
+          configJson += "]},"
+					jsonOutput += configJson
+        } catch (Exception e) {
+					return
+				}
+
+			}
+			if (jsonOutput[-1] == ',') {
+				jsonOutput = jsonOutput[0..-2]
+			}
+			jsonOutput += "]}"
+			new File(projectDir, "dependencies.json").text = jsonOutput
+			println "Saved output to 'dependencies.json'."
+		}
+	}
